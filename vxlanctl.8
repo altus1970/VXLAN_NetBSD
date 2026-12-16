@@ -1,0 +1,154 @@
+.Dd December 15, 2026
+.Dt VXLAN 4
+.Os
+.Sh NAME
+.Nm vxlan
+.Nd Virtual eXtensible Local Area Network tunnel pseudo-device
+.Sh SYNOPSIS
+.Cd "modload ./if_vxlan.kmod"
+.Sh DESCRIPTION
+The
+.Nm
+driver provides point-to-point Layer 2 Ethernet tunneling over IPv4 or IPv6
+UDP datagrams using RFC 7348 encapsulation.
+Interfaces are created and destroyed dynamically with
+.Xr ifconfig 8
+and configured with
+.Xr vxlanctl 8 .
+.Pp
+Each created interface is assigned a random locally administered unicast
+Ethernet address.
+By default,
+.Nm
+listens on and transmits to UDP port
+.Dv 4789 .
+The default interface MTU is set to
+.Dv 1450
+for IPv4 underlay endpoints (50 bytes of outer IPv4, UDP, VXLAN, and inner
+Ethernet overhead) and
+.Dv 1430
+for IPv6 underlay endpoints (70 bytes of overhead).
+.Pp
+On receive,
+.Nm
+verifies that the outer source address matches the configured remote endpoint,
+checks that the RFC 7348
+.Dv I
+flag is set with zero reserved bits, and requires an exact match on the 24-bit
+VXLAN Network Identifier (VNI) before injecting the inner Ethernet frame.
+.Sh IOCTLS
+In addition to standard Ethernet interface ioctls handled by
+.Xr ether_ioctl 9 ,
+.Nm
+implements:
+.Bl -tag -width SIOCSVXLANCFG
+.It Dv SIOCSVXLANCFG Fa "struct vxlan_ifreq *"
+Bind the outer UDP socket to
+.Va vc_src
+and configure the peer address
+.Va vc_dst ,
+24-bit VNI
+.Va vc_vni
+(0 through 16777215), and UDP port
+.Va vc_port
+(defaults to 4789 when 0).
+Requires network interface privilege.
+.It Dv SIOCGVXLANCFG Fa "struct vxlan_ifreq *"
+Retrieve the active address family, UDP port, VNI, and tunnel endpoints.
+.El
+.Sh SECURITY CONSIDERATIONS
+VXLAN provides no encryption or cryptographic authentication on the wire.
+Filter outer UDP port 4789 to trusted peer addresses with
+.Xr npf 7
+or
+.Xr pf 4 ,
+and wrap wide-area tunnels inside IPsec or WireGuard.
+.Sh SEE ALSO
+.Xr ifconfig 8 ,
+.Xr modload 8 ,
+.Xr modunload 8 ,
+.Xr vxlanctl 8
+.Sh STANDARDS
+.Rs
+.%A M. Mahalingam
+.%A D. Dutt
+.%A K. Duda
+.%A P. Agarwal
+.%A L. Kreeger
+.%A T. Sridhar
+.%A M. Bursell
+.%A C. Wright
+.%T Virtual eXtensible Local Area Network (VXLAN)
+.%R RFC 7348
+.%D August 2014
+.Re
+.Dd December 15, 2026
+.Dt VXLANCTL 8
+.Os
+.Sh NAME
+.Nm vxlanctl
+.Nd configure endpoints and VNI on a vxlan(4) interface
+.Sh SYNOPSIS
+.Nm
+.Ar ifname
+.Ar src_ip
+.Ar dst_ip
+.Ar vni
+.Op Ar port
+.Sh DESCRIPTION
+The
+.Nm
+utility configures the outer underlay endpoints, 24-bit VXLAN Network
+Identifier (VNI), and optional UDP port on an existing
+.Xr vxlan 4
+interface using
+.Dv SIOCSVXLANCFG .
+Both
+.Ar src_ip
+and
+.Ar dst_ip
+must belong to the same address family (both IPv4 or both IPv6).
+.Pp
+The arguments are as follows:
+.Bl -tag -width ifname
+.It Ar ifname
+Target interface name created with
+.Ic ifconfig vxlanN create .
+.It Ar src_ip
+Local IPv4 or IPv6 underlay address to bind for outer UDP packets.
+.It Ar dst_ip
+Remote peer IPv4 or IPv6 underlay address.
+Only incoming VXLAN packets from this address are accepted.
+.It Ar vni
+24-bit integer VXLAN Network Identifier in the range
+.Dv 0
+to
+.Dv 16777215 .
+Both tunnel endpoints must configure the same VNI.
+.It Ar port
+Optional UDP port in the range
+.Dv 1
+to
+.Dv 65535 .
+Defaults to
+.Dv 4789 .
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Configure an IPv4 underlay tunnel with VNI 5 on
+.Li vxlan0 :
+.Bd -literal -offset indent
+ifconfig vxlan0 create
+vxlanctl vxlan0 10.10.0.247 10.10.0.246 5
+ifconfig vxlan0 10.1.1.2/24 up
+.Ed
+.Pp
+Configure an IPv6 underlay tunnel on a custom UDP port:
+.Bd -literal -offset indent
+vxlanctl vxlan0 2001:db8::1 2001:db8::2 42 4790
+ifconfig vxlan0 10.1.2.2/24 up
+.Ed
+.Sh SEE ALSO
+.Xr vxlan 4 ,
+.Xr ifconfig 8
